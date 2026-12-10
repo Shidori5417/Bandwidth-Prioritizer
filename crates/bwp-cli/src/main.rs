@@ -168,23 +168,9 @@ async fn main() -> Result<()> {
         }
         CliCommand::Stop => {
             println!("🛑 Sending stop command to engine...");
-            match stop_engine().await {
-                Ok(_) => {
-                    bwp_core::pid::remove_pid().unwrap_or(());
-                    println!("✅ Engine stopped.");
-                }
-                Err(_) => {
-                    if let Ok(Some(pid)) = bwp_core::pid::read_pid() {
-                        println!(
-                            "Could not connect to stop gracefully. You may need to manually kill PID {}.",
-                            pid
-                        );
-                        bwp_core::pid::remove_pid().unwrap_or(());
-                    } else {
-                        println!("Engine does not appear to be running.");
-                    }
-                }
-            }
+            stop_engine().await?;
+            // The daemon owns its PID file and removes it when shutdown finishes.
+            println!("✅ Engine shutdown requested.");
         }
         CliCommand::Status => {
             println!("📊 Querying engine status...");
@@ -277,11 +263,12 @@ async fn stop_engine() -> Result<()> {
 
     // Engine may close the pipe before sending a response (race between break + flush).
     // Either Ok(Some(Ok)) or Ok(None) [EOF] is fine — engine is shutting down.
-    let result =
-        tokio::time::timeout(std::time::Duration::from_secs(3), conn.recv_response()).await;
-
-    match result {
-        Ok(Ok(_)) | Err(_) => Ok(()), // response received OR timeout (engine already dead)
-        Ok(Err(e)) => Err(e.into()),
+    let response = tokio::time::timeout(std::time::Duration::from_secs(3), conn.recv_response())
+        .await
+        .context("Engine did not acknowledge shutdown in time")??;
+    match response {
+        Some(IpcResponse::Ok) | None => Ok(()),
+        Some(IpcResponse::Error(message)) => anyhow::bail!("Engine rejected shutdown: {message}"),
+        Some(IpcResponse::StatusPayload { .. }) => anyhow::bail!("Unexpected shutdown response"),
     }
 }
