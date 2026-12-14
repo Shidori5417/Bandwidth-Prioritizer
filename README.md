@@ -64,6 +64,8 @@ cargo build --release
 .\target\release\bwp.exe remove "zoom.exe"
 ```
 
+The engine's control pipe only accepts `SYSTEM` and `Administrators`, so the commands that talk to it (`status`, `top`, `set`, `add`, `remove`, `stop`) also need an elevated shell. From a normal shell they fail with "access denied". `bwp doctor` shows whether the current shell is elevated and whether the engine is reachable.
+
 ## Configuration
 
 The engine looks for its config in this order: the `BWP_CONFIG` environment variable, `config.toml` next to `bwp-engine.exe` (so it also works as a service, whose working directory is `System32`), then `config.toml` in the current directory. If none can be loaded it logs a warning and runs with built-in defaults. See the file in this repo:

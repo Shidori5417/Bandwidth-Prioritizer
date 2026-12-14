@@ -8,6 +8,7 @@ use tracing_subscriber::EnvFilter;
 
 use bwp_core::ipc::{IpcCommand, IpcResponse};
 
+mod doctor;
 mod service;
 mod tui;
 
@@ -39,6 +40,9 @@ enum CliCommand {
 
     /// Show current status (active rules, throttle state, throttled PIDs).
     Status,
+
+    /// Check privileges, config, WinDivert SDK, and IPC engine health.
+    Doctor,
 
     /// Open the real-time TUI dashboard.
     Top,
@@ -175,6 +179,9 @@ async fn main() -> Result<()> {
         CliCommand::Status => {
             println!("📊 Querying engine status...");
             send_ipc_and_print(IpcCommand::Status).await?;
+        }
+        CliCommand::Doctor => {
+            doctor::run_doctor().await;
         }
         CliCommand::Top => {
             tui::run_tui().await?;
